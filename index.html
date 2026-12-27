@@ -193,6 +193,7 @@ ol,ul{margin:6px 0 0;padding-left:20px} li{margin:3px 0}
 .modes{display:grid;grid-template-columns:repeat(3,1fr);gap:6px}
 .modes button{display:flex;flex-direction:column;align-items:center;gap:1px;padding:9px 4px;border-radius:10px}
 .modes button b{font-size:.92rem}.modes button small{font-size:.66rem;font-weight:600;opacity:.75;min-height:1em;text-transform:uppercase;letter-spacing:.06em}
+.resetbox{display:flex;flex-direction:column;gap:10px;border:1.5px solid var(--hot);border-radius:12px;padding:12px}
 .modes button.on{background:var(--hot);border-color:var(--hot);color:#fff}
 .wg{display:grid;grid-template-columns:auto 1fr;gap:6px 12px;font-size:.88rem;align-items:baseline}
 .wg b{font-family:var(--display);font-size:1rem;letter-spacing:.04em}
@@ -288,7 +289,7 @@ nav.tabs button[aria-selected="true"]{color:var(--hot);background:var(--soft)}
 <body>
 <div class="wrap">
   <header>
-    <div class="eyebrow">Maged Ibrahim · Round 3 · 12 weeks from 24 Oct 2026 · weeks run Saturday to Friday</div>
+    <div class="eyebrow" id="eyebrow">Maged Ibrahim · Round 3 · weeks run Saturday to Friday</div>
     <h1 id="hTitle">Today</h1>
   </header>
 
@@ -374,9 +375,16 @@ nav.tabs button[aria-selected="true"]{color:var(--hot);background:var(--soft)}
         <input type="file" id="bkFile" accept="application/json,.json" hidden>
       </div>
       <div class="row" id="eraseRow">
-        <button type="button" id="eraseBtn">Erase all data</button>
-        <button type="button" class="primary" id="eraseYes" hidden>Yes, erase everything</button>
-        <button type="button" id="eraseNo" hidden>Cancel</button>
+        <button type="button" id="eraseBtn">Start Round 3 over</button>
+      </div>
+      <div class="resetbox" id="resetBox" hidden>
+        <b>Start over from week 1</b>
+        <div class="status">This deletes every day, workout, meal, swim and photo saved on this phone. Back up first if you might want them later.</div>
+        <label>Week 1 starts on<select id="resetStart"></select></label>
+        <div class="row">
+          <button type="button" class="primary" id="eraseYes">Erase and start over</button>
+          <button type="button" id="eraseNo">Cancel</button>
+        </div>
       </div>
       <div class="status" id="bkSt" role="status"></div>
     </div>
@@ -526,7 +534,7 @@ nav.tabs button[aria-selected="true"]{color:var(--hot);background:var(--soft)}
         <div class="stat"><span>Avg weight</span><b class="num" id="sW">—</b><span id="sWd">—</span></div>
         <div class="stat"><span>Avg calories · logged days</span><b class="num" id="sK">—</b><span id="sKd">—</span></div>
         <div class="stat"><span>Avg protein</span><b class="num" id="sP">—</b><span>goal 150 g+</span></div>
-        <div class="stat"><span>Since start</span><b class="num" id="sTot">—</b><span id="sTotd">from 112.0 kg</span></div>
+        <div class="stat"><span>Since start</span><b class="num" id="sTot">—</b><span id="sTotd">after your first weigh-in</span></div>
       </div>
     </div>
     <div class="card">
@@ -647,7 +655,9 @@ nav.tabs button[aria-selected="true"]{color:var(--hot);background:var(--soft)}
 </script>
 <script>
 (function(){
-  const START = new Date(2026, 9, 24); // Sat 24 Oct 2026 = Week 1 Day 1; weeks run Sat–Fri
+  // Week 1 Day 1 (always a Saturday; weeks run Sat–Fri). Set by "Start Round 3 over", saved on this phone.
+  const START = (()=>{ try{ const v=localStorage.getItem("r3start"); if(v && /^\d{4}-\d{2}-\d{2}$/.test(v)){ const [y,m,d]=v.split("-").map(Number); return new Date(y,m-1,d); } }catch(e){} return new Date(2026, 9, 24); })();
+  const START_LABEL = START.toLocaleDateString("en-GB",{weekday:"long",day:"numeric",month:"long",year:"numeric"});
   const START_KG = 112;
   const STEPS = [5000,5500,6000,6500,7000,7500,8000,8500,9000,9500,10000,10000];
   const KCAL = {A:2100, B:1900, C:2100, D:2400};
@@ -679,7 +689,7 @@ nav.tabs button[aria-selected="true"]{color:var(--hot);background:var(--soft)}
   // ---------- plan
   function planFor(d){
     const days = Math.round((parse(iso(d)) - START)/864e5);
-    if (days < 0) return {week:0, title:"Before Round 3", sub:"Round 3 starts Saturday 24 October 2026", gym:false, label:"—", target:5000, food:"B"};
+    if (days < 0) return {week:0, title:"Before Round 3", sub:"Round 3 starts "+START_LABEL, gym:false, label:"—", target:5000, food:"B"};
     const week = Math.floor(days/7)+1;
     if (week > 12) return {week, title:"Round 3 complete", sub:"Easy week: walking only, eat at maintenance", gym:false, label:"—", target:10000, food:"B"};
     const dow = d.getDay(); // 0 Sun
@@ -1930,8 +1940,10 @@ nav.tabs button[aria-selected="true"]{color:var(--hot);background:var(--soft)}
     $("sKd").textContent = ak==null ? "log food to see this" : (ak<=at ? "on target (" : "over target (")+fmt(Math.round(at))+")";
     const apr=avg(pr); $("sP").textContent = apr==null ? "—" : Math.round(apr)+" g";
     const allW = Object.values(rows).filter(r=>r.weight).sort((a,b)=>a.date<b.date?-1:1);
-    if (allW.length){ const last=+allW[allW.length-1].weight; const dlt=last-START_KG;
-      $("sTot").textContent=(dlt>0?"+":"")+dlt.toFixed(1)+" kg"; $("sTotd").textContent="from 112.0 kg to "+last.toFixed(1); }
+    const roundW = allW.filter(r=>r.date>=iso(START));
+    if (roundW.length){ const first=+roundW[0].weight, last=+roundW[roundW.length-1].weight, dlt=last-first;
+      $("sTot").textContent=(dlt>0?"+":"")+dlt.toFixed(1)+" kg"; $("sTotd").textContent="from "+first.toFixed(1)+" to "+last.toFixed(1)+" kg"; }
+    else { $("sTot").textContent="—"; $("sTotd").textContent="after your first weigh-in"; }
   }
 
   function weightChart(){
@@ -2032,7 +2044,7 @@ nav.tabs button[aria-selected="true"]{color:var(--hot);background:var(--soft)}
   $("pzov").addEventListener("click", e=>{ if(e.target.id==="pzov") $("pzov").hidden=true; });
   // backup / restore / erase
   $("bkSave").onclick=async()=>{
-    const store=await window.round3db; const data={app:"round3", version:1, savedAt:new Date().toISOString(), data:store.exportAll()};
+    const store=await window.round3db; const data={app:"round3", version:1, savedAt:new Date().toISOString(), start:iso(START), data:store.exportAll()};
     const name="Round3-backup-"+TODAY+".json"; const blob=new Blob([JSON.stringify(data)],{type:"application/json"});
     try{
       const file=new File([blob],name,{type:"application/json"});
@@ -2044,13 +2056,27 @@ nav.tabs button[aria-selected="true"]{color:var(--hot);background:var(--soft)}
   $("bkFile").onchange=async e=>{
     const f=e.target.files[0]; if(!f) return;
     try{ const j=JSON.parse(await f.text()); if(j.app!=="round3"||!j.data) throw 0;
-      const store=await window.round3db; await store.importAll(j.data); $("bkSt").textContent="Restored the backup from "+(j.savedAt||"").slice(0,10)+"."; }
+      const store=await window.round3db; await store.importAll(j.data);
+      if (j.start && j.start!==iso(START)){ try{ localStorage.setItem("r3start", j.start); }catch(e){} location.reload(); return; }
+      $("bkSt").textContent="Restored the backup from "+(j.savedAt||"").slice(0,10)+"."; }
     catch(err){ $("bkSt").textContent="That file isn't a Round 3 backup. Choose a file named Round3-backup-….json."; }
     e.target.value="";
   };
-  $("eraseBtn").onclick=()=>{ $("eraseBtn").hidden=true; $("eraseYes").hidden=false; $("eraseNo").hidden=false; $("bkSt").textContent="This deletes every day, workout, meal and photo on this phone."; };
-  $("eraseNo").onclick=()=>{ $("eraseBtn").hidden=false; $("eraseYes").hidden=true; $("eraseNo").hidden=true; $("bkSt").textContent=""; };
-  $("eraseYes").onclick=async()=>{ const store=await window.round3db; await store.eraseAll(); $("eraseNo").onclick(); $("bkSt").textContent="All data erased."; };
+  $("eyebrow").textContent = "Maged Ibrahim · Round 3 · 12 weeks from "+START.toLocaleDateString("en-GB",{day:"numeric",month:"short",year:"numeric"})+" · weeks run Saturday to Friday";
+  $("eraseBtn").onclick=()=>{
+    const sel=$("resetStart"); sel.innerHTML="";
+    const t=parse(TODAY), back=(t.getDay()+1)%7, lastSat=addDays(TODAY,-back);   // most recent Saturday (today if Saturday)
+    const opts = back===0 ? [[TODAY,"Today"],[addDays(TODAY,7),"Next Saturday"]] : [[lastSat,"This week (already started)"],[addDays(lastSat,7),"Next Saturday"],[addDays(lastSat,14),"The Saturday after"]];
+    opts.forEach(([d,lab])=>{ const o=document.createElement("option"); o.value=d; o.textContent=parse(d).toLocaleDateString("en-GB",{weekday:"short",day:"numeric",month:"short"})+" · "+lab; sel.append(o); });
+    $("eraseRow").hidden=true; $("resetBox").hidden=false; $("bkSt").textContent="";
+  };
+  $("eraseNo").onclick=()=>{ $("eraseRow").hidden=false; $("resetBox").hidden=true; };
+  $("eraseYes").onclick=async()=>{
+    $("eraseYes").disabled=true;
+    const store=await window.round3db; await store.eraseAll();
+    try{ localStorage.setItem("r3start", $("resetStart").value); localStorage.removeItem("r3sess"); }catch(e){}
+    location.reload();
+  };
   $("fDate").value = fDate;
   fill(TODAY);
   let start="today"; try{ const s=localStorage.getItem("r3tab"); if(s && TITLES[s]) start=s; }catch(e){}
